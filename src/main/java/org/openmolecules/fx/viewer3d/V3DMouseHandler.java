@@ -53,7 +53,7 @@ public class V3DMouseHandler {
 	private static final double WHEEL_MIN_FACTOR = 0.05;// smallest clip change = this factor * smallest mouse wheel delta
 	private static final double WHEEL_MAX_FACTOR = 50;	// largest clip change * this factor * smallest clip change (when mouse wheel is rotated quickly)
 	private static final double DIHEDRAL_FACTOR = 0.0015;
-	
+
 	private volatile boolean mShowPopup;
 	private final V3DScene mScene;
 	private double mMouseX,mMouseY;
@@ -63,7 +63,7 @@ public class V3DMouseHandler {
 	private long mMousePressedMillis;
 	private Node mSelectedNode;
 	private VolumeSphere mHighlightedExclusionSphere, mAffectedExclusionSphere;
-	private Vector<V3DHighlightListener> mHighlightListeners;
+	private final Vector<V3DHighlightListener> mHighlightListeners;
 
 	public V3DMouseHandler(final V3DScene scene) {
 		mScene = scene;
@@ -127,13 +127,13 @@ public class V3DMouseHandler {
 			mAffectedMol = null;
 			trackAffectedMol(isSingleMolecule(me));
 
-			// setOnMouseClicked() is strangely often not triggered. Therefore we simulate...
+			// setOnMouseClicked() is strangely often not triggered. Therefore, we simulate...
 			long millis = System.currentTimeMillis();
 			boolean isDoubleClick = (millis - mMousePressedMillis < 300);
 			mMousePressedMillis = millis;
 
 			//System.out.println("mouse pressed isPrimaryButtonDown:"+me.isPrimaryButtonDown()+" isMiddleButtonDown:"+me.isMiddleButtonDown());
-			
+
 			if (me.getButton() == MouseButton.PRIMARY) {
 				if (isDoubleClick) {
 					mScene.selectMolecule(mHighlightedMol, me.isShiftDown() ? 1 : me.isControlDown() ? 2 : 0);
@@ -426,7 +426,7 @@ public class V3DMouseHandler {
 		fxmol.setTranslateY(fxmol.getTranslateY() + p0.getY() - p1.getY());
 		fxmol.setTranslateZ(fxmol.getTranslateZ() + p0.getZ() - p1.getZ());
 	}
-	
+
 	private void translateExclusionSphere(VolumeSphere eSphere, double dx, double dy, double dz) {
 		Point3D point = new Point3D(eSphere.getSphere().getTranslateX(), eSphere.getSphere().getTranslateY(),
 				eSphere.getSphere().getTranslateZ());
@@ -532,7 +532,7 @@ public class V3DMouseHandler {
 			angleDif -= 2 * Math.PI;
 		return angleDif;
 		}
-	
+
 
 	private void createPopupMenu(Node node, double x, double y) {
 		// if we have an active node, create a node specific popup
@@ -545,7 +545,7 @@ public class V3DMouseHandler {
 		else if(node instanceof IPPNode) {
 			((IPPNode)node).showMenu(x,y);
 		}
-		
+
 		else if(node.getParent() instanceof IPPNode) {
 			((IPPNode)node.getParent()).showMenu(x,y);
 		}
