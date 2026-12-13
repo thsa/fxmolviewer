@@ -53,10 +53,11 @@ public class V3DMouseHandler {
 	private static final double WHEEL_MIN_FACTOR = 0.05;// smallest clip change = this factor * smallest mouse wheel delta
 	private static final double WHEEL_MAX_FACTOR = 50;	// largest clip change * this factor * smallest clip change (when mouse wheel is rotated quickly)
 	private static final double DIHEDRAL_FACTOR = 0.0015;
+	private static final double POPUP_DRAG_TOLERANCE = 4;   // screen pixels
 
 	private volatile boolean mShowPopup;
 	private final V3DScene mScene;
-	private double mMouseX,mMouseY;
+	private double mMouseX,mMouseY,mPressX, mPressY;
 	private long mRecentWheelMillis;
 	private V3DMolecule mHighlightedMol,mAffectedMol;
 	private int mHighlightedAtom;
@@ -129,7 +130,7 @@ public class V3DMouseHandler {
 
 			// setOnMouseClicked() is strangely often not triggered. Therefore, we simulate...
 			long millis = System.currentTimeMillis();
-			boolean isDoubleClick = (millis - mMousePressedMillis < 300);
+			boolean isDoubleClick = (millis - mMousePressedMillis<300);
 			mMousePressedMillis = millis;
 
 			//System.out.println("mouse pressed isPrimaryButtonDown:"+me.isPrimaryButtonDown()+" isMiddleButtonDown:"+me.isMiddleButtonDown());
@@ -156,6 +157,8 @@ public class V3DMouseHandler {
 
 			if (me.getButton() == MouseButton.SECONDARY) {
 				mShowPopup = true;
+				mPressX = me.getScreenX();
+				mPressY = me.getScreenY();
 				new Thread(() -> {
 					try {
 						Thread.sleep(POPUP_DELAY);
@@ -253,7 +256,8 @@ public class V3DMouseHandler {
 				}
 			}
 			else if (isDraggingToRotate(me)) {
-				mShowPopup = false;
+				if (mShowPopup && Math.hypot(me.getScreenX() - mPressX, me.getScreenY() - mPressY) > POPUP_DRAG_TOLERANCE)
+    				mShowPopup = false;
 				rotate(dx, dy, me.isShiftDown());
 			}
 		} );
@@ -535,6 +539,11 @@ public class V3DMouseHandler {
 
 
 	private void createPopupMenu(Node node, double x, double y) {
+		if (node == null || node.getScene() == null) {
+			new V3DPopupMenu(mScene, null).show(mScene.getWorld(), x, y);
+			return;
+		}
+
 		// if we have an active node, create a node specific popup
 		if(node.getParent() instanceof NonRotatingLabel) {
 			((NonRotatingLabel) node.getParent()).showMenu(x,y);
@@ -545,7 +554,6 @@ public class V3DMouseHandler {
 		else if(node instanceof IPPNode) {
 			((IPPNode)node).showMenu(x,y);
 		}
-
 		else if(node.getParent() instanceof IPPNode) {
 			((IPPNode)node.getParent()).showMenu(x,y);
 		}

@@ -49,8 +49,10 @@ import org.openmolecules.fx.surface.MarkedAtomSurfaceCutter;
 import org.openmolecules.fx.surface.PolygonSurfaceCutter;
 import org.openmolecules.fx.surface.SurfaceCutter;
 import org.openmolecules.fx.surface.SurfaceMesh;
-import org.openmolecules.fx.viewer3d.interactions.V3DInteractionMeshAlgorithm;
+import org.openmolecules.fx.viewer3d.collision.V3DCollisionMesh;
+import org.openmolecules.fx.viewer3d.collision.V3DCollisionMeshAlgorithm;
 import org.openmolecules.fx.viewer3d.interactions.V3DInteractionMesh;
+import org.openmolecules.fx.viewer3d.interactions.V3DInteractionMeshAlgorithm;
 import org.openmolecules.fx.viewer3d.interactions.rf.RFInteractionVolumeBuilder;
 import org.openmolecules.fx.viewer3d.nodes.*;
 import org.openmolecules.fx.viewer3d.torsionstrain.V3DTorsionStrainAnalyzer;
@@ -113,6 +115,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 	private TorsionStrainVisualization mTorsionStrainVis;
 	private ArrayList<MeshView> mRFPotentialMeshView;
 	private ArrayList<AtomIndexLabel> mLabelList;
+	private MeshView mCollisionMeshView;
 	private int mUnconnectedFragmentNo;
 	private final boolean mSplitAllBonds;
 	private Coordinates[] mInitialCoordinates;
@@ -175,7 +178,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public V3DMolecule(StereoMolecule mol, int id, MoleculeRole role) {
 		this(mol, MoleculeArchitect.CONSTRUCTION_MODE_STICKS, defaultHydrogenMode(role), id, role );
 		}
-	
+
 	public V3DMolecule(StereoMolecule mol, int id, MoleculeRole role, boolean overrideHydrogen, boolean splitAllBonds) {
 		this(mol, MoleculeArchitect.CONSTRUCTION_MODE_STICKS, defaultHydrogenMode(role), id, role, overrideHydrogen, splitAllBonds);
 		}
@@ -315,10 +318,16 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public void cleanup() {
 		removeAllPharmacophores();
 		removeAtomIndexLabels();
-		if (mRFPotentialMeshView != null)
+		if (mRFPotentialMeshView != null) {
 			for (MeshView meshView : mRFPotentialMeshView)
 				getChildren().remove(meshView);
+			mRFPotentialMeshView.clear();
+		}
 		mRFPotentialMeshView = null;
+		if (mCollisionMeshView != null) {
+			getChildren().remove(mCollisionMeshView);
+			mCollisionMeshView = null;
+		}
 		mCoordinateChangeListeners.clear();
 		mStructureListeners.clear();
 	}
@@ -408,8 +417,24 @@ public class V3DMolecule extends V3DRotatableGroup {
 		}
 	}
 
+	public void addCollisionMesh(V3DMolecule collidingCavity) {
+		if (mCollisionMeshView == null) {
+			V3DCollisionMesh collisionMesh = new V3DCollisionMesh();
+			new V3DCollisionMeshAlgorithm(collisionMesh).build(this, collidingCavity, 1.0f, mHydrogenMode==MoleculeArchitect.HYDROGEN_MODE_ALL);
+			mCollisionMeshView = new MeshView(collisionMesh);
+			mCollisionMeshView.setCullFace(CullFace.NONE);
+			PhongMaterial material = createMaterial(Color.DARKRED, 0.1);
+			mCollisionMeshView.setMaterial(material);
+			getChildren().add(mCollisionMeshView);
+		}
+	}
+
 	public ArrayList<MeshView> getRFInteractionMesh() {
 		return mRFPotentialMeshView;
+	}
+
+	public MeshView getCollisionMesh() {
+		return mCollisionMeshView;
 	}
 
 	public void removeTorsionStrainVisualization() {
@@ -425,7 +450,14 @@ public class V3DMolecule extends V3DRotatableGroup {
 		}
 	}
 
-		public void addTorsionStrainVisualization() {
+	public void removeCollisionMesh() {
+		if (mCollisionMeshView != null) {
+			getChildren().remove(mCollisionMeshView);
+			mCollisionMeshView = null;
+		}
+	}
+
+	public void addTorsionStrainVisualization() {
 		V3DTorsionStrainAnalyzer torsionAnalyzer = new V3DTorsionStrainAnalyzer(this);
 		torsionAnalyzer.init();
 		mTorsionStrainVis = new TorsionStrainVisualization(torsionAnalyzer);
@@ -436,12 +468,12 @@ public class V3DMolecule extends V3DRotatableGroup {
 		V3DCustomizablePheSA pharmacophore = new V3DCustomizablePheSA(this);
 		constructPharmacophore(pharmacophore);
 	}
-	
+
 	public void addPharmacophore(MolecularVolume molVol) {
 		V3DCustomizablePheSA pharmacophore = new V3DCustomizablePheSA(this,molVol);
 		constructPharmacophore(pharmacophore);
 	}
-	
+
 	public void addNegativeReceptorImage(ShapeVolume bsVol) {
 		V3DBindingSiteVolume bsVolume = new V3DBindingSiteVolume(bsVol);
 		constructNegativeReceptorImage(bsVolume);
@@ -451,14 +483,14 @@ public class V3DMolecule extends V3DRotatableGroup {
 		bsVolume.buildVolume();
 		this.addGroup(bsVolume);
 	}
-	
+
 	private void constructPharmacophore(V3DCustomizablePheSA pharmacophore) {
 		pharmacophore.buildPharmacophore();
 		this.addGroup(pharmacophore);
 		//Platform.runLater(() -> getChildren().add(mPharmacophore));
 		mCoordinateChangeListeners.add(pharmacophore);
 	}
-	
+
 	public List<V3DCustomizablePheSA> getPharmacophoreModels() {
 		List<V3DCustomizablePheSA> phesaModels = new ArrayList<>();
 		for(V3DRotatableGroup customizablePheSA : this.getGroups()) {
@@ -468,24 +500,24 @@ public class V3DMolecule extends V3DRotatableGroup {
 		}
 		return phesaModels;
 	}
-	
+
 	public void assignLikelyProtonationStates() {
 		for(int a=0;a<mMol.getAtoms();a++) {
 			if(mMol.getAtomicNo(a)==7) {
 				if (AtomFunctionAnalyzer.isBasicNitrogen(mMol, a))
 					mMol.setAtomCharge(a, +1);
-					
+
 			}
 			if(mMol.getAtomicNo(a)==8) {
 				if (AtomFunctionAnalyzer.isAcidicOxygen(mMol, a))
 					mMol.setAtomCharge(a, -1);
-					
+
 			}
 		}
 		addImplicitHydrogens();
 	}
-	
-	
+
+
 	public boolean addImplicitHydrogens() {
 		int oldAtoms = mMol.getAllAtoms();
 		int oldBonds = mMol.getAllBonds();
@@ -501,19 +533,19 @@ public class V3DMolecule extends V3DRotatableGroup {
 		updateColor();
 		return true;
 	}
-	
+
 	public void addMoleculeCoordinatesChangeListener(MolCoordinatesChangeListener listener) {
 		mCoordinateChangeListeners.add(listener);
 	}
-	
+
 	public void removeMoleculeCoordinatesChangeListener(MolCoordinatesChangeListener listener) {
 		mCoordinateChangeListeners.remove(listener);
 	}
-	
+
 	public void addMoleculeStructureChangeListener(MolStructureChangeListener listener) {
 		mStructureListeners.add(listener);
 	}
-	
+
 	public void removeMoleculeStructureChangeListener(MolStructureChangeListener listener) {
 		mStructureListeners.remove(listener);
 	}
@@ -521,11 +553,11 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public StereoMolecule getMolecule() {
 		return mMol;
 	}
-	
+
 	public void setMolecule(StereoMolecule mol) {
 		mMol = mol;
 	}
-	
+
 	public BondRotationHelper getBondRotationHelper() {
 		if (mBondRotationHelper == null)
 			mBondRotationHelper = new BondRotationHelper(mMol);
@@ -679,7 +711,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 
 		updateColor();
 		}
-	
+
 	public void reconstruct() {
 		for (int i=getChildren().size()-1; i>=0; i--)
 			if (!isSurface(getChildren().get(i)))
@@ -697,12 +729,12 @@ public class V3DMolecule extends V3DRotatableGroup {
 		return (mOverrideMaterial == null) ? null : mOverrideMaterial.getDiffuseColor();
 		}
 
-	
+
 	public void updateColor() {
 		if(mCarbonColor!=null)
 			setColor(mCarbonColor);
 	}
-	
+
 	public void setColor(Color color) {
 		mCarbonColor = color;
 
@@ -813,20 +845,20 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public int getSurfaceMode(int surfaceType) {
 		return mSurfaceMode[surfaceType];
 		}
-	
+
 	public static int getNextID() {
 		return MAX_ID++;
 	}
-	
+
 	public int getID() {
 		return mIDProperty.get();
 	}
-	
-	
+
+
 	public IntegerProperty IDProperty() {
 		return mIDProperty;
 	}
-	
+
 	public boolean isSelected() {
 		return mSelectedProperty.get();
 	}
@@ -838,7 +870,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public boolean overrideHydrogens() {
 		return mOverrideHydrogens;
 	}
-	
+
 	public void setOverrideHydrogens(boolean override) {
 		mOverrideHydrogens = override;
 	}
@@ -846,7 +878,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public void setMoleculeRole(MoleculeRole role) {
 		mRoleProperty.set(role);
 	}
-	
+
 	public void setID(int id) {
 		mIDProperty.set(id);
 	}
@@ -1031,13 +1063,13 @@ public class V3DMolecule extends V3DRotatableGroup {
 		}
 		return null;
 	}
-	
+
 	public void fireCoordinatesChange() {
 		for(MolCoordinatesChangeListener listener : mCoordinateChangeListeners) {
 			listener.coordinatesChanged();
 		}
 	}
-	
+
 	public void fireStructureChange() {
 		removeAllPharmacophores();
 
@@ -1047,13 +1079,16 @@ public class V3DMolecule extends V3DRotatableGroup {
 		if(mRFPotentialMeshView != null)
 			removeRFPotentialMesh();
 
+		if (mCollisionMeshView != null)
+			removeCollisionMesh();
+
 		mBondRotationHelper = null;
 		for(MolStructureChangeListener listener : mStructureListeners) {
 			listener.structureChanged();
 		}
 		mUnconnectedFragmentNo = 0;
 	}
-	
+
 	private boolean pickedAtomsAreStrand() {
 		int atom1 = ((NodeDetail)mPickedAtomList.get(0).getUserData()).getAtom();
 		for (int i=1; i<mPickedAtomList.size(); i++) {
@@ -1177,7 +1212,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public Shape3D getHighlightedShape() {
 		return mHighlightedShape;
 	}
-	
+
 	public double getHighlightedZ() {
 		return (mHighlightedShape == null) ? 0.0 : mHighlightedShape.localToScene(0, 0, 0).getZ();
 		}
@@ -1204,7 +1239,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public Point3D getHighlightedPointInScene() {
 		return (mHighlightedShape == null) ? localToScene(0, 0, 0) : mHighlightedShape.localToScene(0, 0, 0);
 		}
-	
+
 	public LinkedList<Sphere> getPickedAtoms() {
 		return mPickedAtomList;
 	}
@@ -1376,16 +1411,16 @@ public class V3DMolecule extends V3DRotatableGroup {
 				removePharmacophore((V3DCustomizablePheSA)child);
 		}
 	}
-	
+
 	public void removePharmacophore(V3DCustomizablePheSA pharmacophore) {
 		this.deleteGroup(pharmacophore);
 		mCoordinateChangeListeners.remove(pharmacophore);
 	}
-	
+
 	public MoleculeRole getRole() {
 		return mRoleProperty.get();
 	}
-	
+
 	public ObjectProperty<MoleculeRole> RoleProperty() {
 		return mRoleProperty;
 	}
@@ -1393,7 +1428,7 @@ public class V3DMolecule extends V3DRotatableGroup {
 	public BooleanProperty SelectionProperty() {
 		return mSelectedProperty;
 	}
-	
+
 	public void setRole(MoleculeRole role) {
 		mRoleProperty.set(role);
 	}
