@@ -518,24 +518,26 @@ public class V3DPopupMenu extends ContextMenu {
 				});
 				getItems().add(itemRF);
 
-				V3DMolecule cavity = null;
-				for (V3DMolecule molInScene : mScene.getMolsInScene()) {
-					if (molInScene.getRole() == V3DMolecule.MoleculeRole.MACROMOLECULE) {
-						cavity = molInScene;
-						break;
+				if (fxmol.getRole() != V3DMolecule.MoleculeRole.MACROMOLECULE) {
+					V3DMolecule cavity = null;
+					for (V3DMolecule molInScene : mScene.getMolsInScene()) {
+						if (molInScene.getRole() == V3DMolecule.MoleculeRole.MACROMOLECULE) {
+							cavity = molInScene;
+							break;
+						}
 					}
-				}
-				final V3DMolecule _cavity = cavity;
-				if (cavity != null || fxmol.getCollisionMesh() != null) {
-					CheckMenuItem itemCollision = new CheckMenuItem("Visualize Atom Clashes");
-					itemCollision.setSelected(fxmol.getCollisionMesh() != null);
-					itemCollision.setOnAction(e -> {
-						if (fxmol.getCollisionMesh() == null)
-							fxmol.addCollisionMesh(_cavity);
-						else
-							fxmol.removeCollisionMesh();
-					});
-					getItems().add(itemCollision);
+					final V3DMolecule _cavity = cavity;
+					if (cavity != null || fxmol.getCollisionMesh() != null) {
+						CheckMenuItem itemCollision = new CheckMenuItem("Visualize Atom Clashes");
+						itemCollision.setSelected(fxmol.getCollisionMesh() != null);
+						itemCollision.setOnAction(e -> {
+							if (fxmol.getCollisionMesh() == null)
+								fxmol.addCollisionMesh(_cavity);
+							else
+								fxmol.removeCollisionMesh();
+						});
+						getItems().add(itemCollision);
+					}
 				}
 			}
 
